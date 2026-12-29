@@ -7,6 +7,8 @@
 | Получить ВОР из Excel или ЛС | [estimate-vor](../.agents/skills/estimate-vor/SKILL.md) |
 | Подготовить ЛС по ВОР и аналогу | [estimate-local](../.agents/skills/estimate-local/SKILL.md) |
 | Проверить комплект | [estimate-audit](../.agents/skills/estimate-audit/SKILL.md) |
+| Разделить ЛС, собрать смету контракта и подготовить график финансирования | [estimate-contract](../.agents/skills/estimate-contract/SKILL.md) |
+| Составить или проверить сметы на изыскания, П и РД в СМ1, сверить со ССР | [estimate-pir](../.agents/skills/estimate-pir/SKILL.md) |
 
 ## Пример первого задания
 
@@ -14,13 +16,22 @@
 
 ## Что уже работает
 
-ВОР и ЛС пока описаны инструкциями для модели. Исполняемая часть проверяет ссылки из Quantity/CalcRows/Item в двух типах Document. Сравнение по имени без пути и расширения не проверяет работоспособность абсолютного пути на ПК. Скрипт не находит позиции, у которых оба атрибута связи отсутствуют. Не загружай отчёты в Git.
+ВОР и ЛС пока описаны инструкциями для модели. Скрипт `estimate-audit` проверяет ссылки из Quantity/CalcRows/Item в двух типах Document. Сравнение по имени без пути и расширения не проверяет работоспособность абсолютного пути на ПК. Скрипт не находит позиции, у которых оба атрибута связи отсутствуют. Не загружай отчёты в Git.
 
 Запуск из корня с Python 3.9+ без внешних зависимостей:
 
 ```sh
 python3 -B -m unittest discover -s .agents/skills/estimate-audit/scripts
 python3 .agents/skills/estimate-audit/scripts/links.py smeta/work/input.zip
+```
+
+### Смета контракта и ПИР
+
+Для сметы контракта `check.py` сопоставляет исходные и разделённые ЛС с позициями СК. Для ПИР `pir.py` проверяет XML, собирает черновик по подтверждённому шаблону и сверяет группы затрат. Требуется Python 3.10+ для ПИР. [Параметры и примеры](../.agents/skills/estimate-pir/references/cli.md).
+
+```sh
+python3 -B .agents/skills/estimate-contract/scripts/check.py --help
+python3 -B .agents/skills/estimate-pir/scripts/pir.py --help
 ```
 
 ## Границы форматов
@@ -30,3 +41,4 @@ python3 .agents/skills/estimate-audit/scripts/links.py smeta/work/input.zip
 ## Следующая итерация
 
 Добавь отчёт покрытия ВОР активными позициями ЛС. Раздели потерянную связь, отсутствующий исходник и обоснованное объединение. Затем реализуй сверку физических объёмов с KUnit и точностью. Протестируй 16 шт / 100 = 0,16 и 15,309 + 15,309 = 30,618. Добавляй синтетический тест на каждую исправленную ошибку. Параметры доставки и приоритет Excel храни на уровне объекта.
+
