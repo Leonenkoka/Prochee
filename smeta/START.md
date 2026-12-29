@@ -9,6 +9,9 @@
 | Проверить комплект | [estimate-audit](../.agents/skills/estimate-audit/SKILL.md) |
 | Разделить ЛС, собрать смету контракта и подготовить график финансирования | [estimate-contract](../.agents/skills/estimate-contract/SKILL.md) |
 | Составить или проверить сметы на изыскания, П и РД в СМ1, сверить со ССР | [estimate-pir](../.agents/skills/estimate-pir/SKILL.md) |
+| Получить или проверить сплит-форму для ЛС | [estimate-split-form](../.agents/skills/estimate-split-form/SKILL.md) |
+
+При составлении и проверке ресурсно-индексных смет подключай estimate-split-form для подбора ценовой зоны, периода и редакции. В рабочем каталоге LS_index нормативные материалы, включая сплит-формы, хранятся в FSNB, а проекты и инженерный опыт в DataBase.
 
 ## Пример первого задания
 
