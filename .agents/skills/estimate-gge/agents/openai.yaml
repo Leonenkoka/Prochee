@@ -1,0 +1,4 @@
+interface:
+  display_name: "Экспорт ЛС в ГГЭ"
+  short_description: "Перевести XML ГРАНД-Сметы в ГГЭ РИМ 3.01"
+  default_prompt: "Используй $estimate-gge для экспорта ЛС из XML ГРАНД-Сметы в .gge с проверкой XSD и связей с ВОР."

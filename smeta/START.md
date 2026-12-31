@@ -6,6 +6,7 @@
 |---|---|
 | Получить ВОР из Excel или ЛС | [estimate-vor](../.agents/skills/estimate-vor/SKILL.md) |
 | Подготовить ЛС по ВОР и аналогу | [estimate-local](../.agents/skills/estimate-local/SKILL.md) |
+| Экспортировать XML локальной сметы в .gge РИМ 3.01 | [estimate-gge](../.agents/skills/estimate-gge/SKILL.md) |
 | Проверить комплект | [estimate-audit](../.agents/skills/estimate-audit/SKILL.md) |
 | Разделить ЛС, собрать смету контракта и подготовить график финансирования | [estimate-contract](../.agents/skills/estimate-contract/SKILL.md) |
 | Составить или проверить сметы на изыскания, П и РД в СМ1, сверить со ССР | [estimate-pir](../.agents/skills/estimate-pir/SKILL.md) |
@@ -35,6 +36,15 @@ python3 .agents/skills/estimate-audit/scripts/links.py smeta/work/input.zip
 ```sh
 python3 -B .agents/skills/estimate-contract/scripts/check.py --help
 python3 -B .agents/skills/estimate-pir/scripts/pir.py --help
+```
+
+### Экспорт ЛС в ГГЭ
+
+[estimate-gge](../.agents/skills/estimate-gge/SKILL.md) формирует Construction 3.01 из готового Document для ограниченного набора дорожных работ. Нужны Python 3.10+ и локальный JSON с подтверждёнными реквизитами. По возможности передай ВОР и эталонную выгрузку той же ЛС для сверки. Проверка XSD выполняется отдельно в PowerShell.
+
+```sh
+python3 -B .agents/skills/estimate-gge/scripts/export_gge.py --help
+python3 -B -m unittest discover -s .agents/skills/estimate-gge/scripts
 ```
 
 ## Границы форматов
