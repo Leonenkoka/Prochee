@@ -101,6 +101,60 @@ class ExportTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             convert(self.xml, PROFILE)
 
+    def test_factor(self):
+        self.rows[0].find("Quantity/CalcRows/Item").set("Value", "8")
+        rule = {"1": {"code": self.rows[0].get("Code"), "vor": "1", "factor": "2"}}
+        with self.assertRaises(ValueError):
+            convert(self.xml, PROFILE)
+        self.assertEqual(convert(self.xml, PROFILE, rule).findtext(".//Cost/Quantity"), "0.16")
+        for key, bad in [("vor", "2"), ("factor", "3"), ("code", "OTHER")]:
+            with self.assertRaises(ValueError):
+                convert(self.xml, PROFILE, {"1": {**rule["1"], key: bad}})
+
+    def test_split(self):
+        material = self.rows[1]
+        other = deepcopy(material)
+        other.attrib.update(Number="4", SysID="13", NotCountedResSysID="10003")
+        self.xml.find("Chapters/Chapter").append(other)
+        resources = self.rows[0].find("Resources")
+        resources.append(deepcopy(resources.find("Mat")))
+        for row in (material, other):
+            row.find("Quantity").attrib.update(Result="8", Fx="=8")
+        rule = {"vor": "2", "code": "ФСБЦ-01", "factor": "split"}
+        rules = {"2": rule, "4": rule}
+        doc = convert(self.xml, PROFILE, rules)
+        self.assertEqual([x.text for x in doc.iter("IDResourceLink")], ["1", "2"])
+        other.set("NotCountedResSysID", "10002")
+        with self.assertRaises(ValueError):
+            convert(self.xml, PROFILE, rules)
+        other.set("NotCountedResSysID", "10003")
+        other.find("Quantity").attrib.update(Result="9", Fx="=9")
+        with self.assertRaises(ValueError):
+            convert(self.xml, PROFILE, rules)
+
+    def test_machine_crew(self):
+        self.xml.find(".//Vid_Rab").set("ID", "10085")
+        self.rows[0].attrib.update(Code="ГЭСНр68-02-006-02", Vr2001="10085")
+        resources = self.rows[0].find("Resources")
+        resources[0] = ET.fromstring('<Tzm Quantity="6"/>')
+        resources.append(
+            ET.fromstring(
+                '<Mch Quantity="3" Code="01" Caption="Машина" Units="маш.-ч"><PriceCurr Value="1"/><Tzm2022 Quantity="2" WorkClass="4" Price="10"/></Mch>'
+            )
+        )
+        resources.append(
+            ET.fromstring(
+                '<Mch Quantity="1" Code="02" Caption="Оборудование" Units="маш.-ч"><PriceCurr Value="1"/></Mch>'
+            )
+        )
+        root = convert(self.xml, PROFILE)
+        self.assertEqual(root.findtext(".//Cost/Prefix"), "ГЭСНр")
+        self.assertEqual(root.findtext(".//Machinist/Consumption"), "6")
+        self.assertEqual(root.findtext(".//Machinist/ConsumptionTotal"), "0.96")
+        resources[0].set("Quantity", "3")
+        with self.assertRaises(ValueError):
+            convert(self.xml, PROFILE)
+
     def test_reference(self):
         doc = convert(self.xml, PROFILE)
         ref = deepcopy(doc)

@@ -7,6 +7,7 @@
 | Получить ВОР из Excel или ЛС | [estimate-vor](../.agents/skills/estimate-vor/SKILL.md) |
 | Подготовить ЛС по ВОР и аналогу | [estimate-local](../.agents/skills/estimate-local/SKILL.md) |
 | Экспортировать XML локальной сметы в .gge РИМ 3.01 | [estimate-gge](../.agents/skills/estimate-gge/SKILL.md) |
+| Проверить ЛС в открытом модуле КПСР, разобрать и сравнить протоколы | [estimate-kpsr](../.agents/skills/estimate-kpsr/SKILL.md) |
 | Проверить комплект | [estimate-audit](../.agents/skills/estimate-audit/SKILL.md) |
 | Разделить ЛС, собрать смету контракта и подготовить график финансирования | [estimate-contract](../.agents/skills/estimate-contract/SKILL.md) |
 | Составить или проверить сметы на изыскания, П и РД в СМ1, сверить со ССР | [estimate-pir](../.agents/skills/estimate-pir/SKILL.md) |
@@ -45,6 +46,17 @@ python3 -B .agents/skills/estimate-pir/scripts/pir.py --help
 ```sh
 python3 -B .agents/skills/estimate-gge/scripts/export_gge.py --help
 python3 -B -m unittest discover -s .agents/skills/estimate-gge/scripts
+```
+
+Для подтверждённых пересчётов объёмов и долей материала в ГГЭ используй `--allocations` по инструкции экспортёра. Для обычной конвертации достаточно готового XML и реквизитов.
+
+## Проверка КПСР
+
+[estimate-kpsr](../.agents/skills/estimate-kpsr/SKILL.md) описывает отдельную проверку соответствия ФСНБ и исправление замечаний. Загружай согласованные файлы на сайт только по поручению пользователя. Протоколы Excel можно сравнить локально с Python 3.10+ и openpyxl.
+
+```sh
+python3 -B .agents/skills/estimate-kpsr/scripts/protocol.py --help
+python3 -B -m unittest discover -s .agents/skills/estimate-kpsr/scripts
 ```
 
 ## Границы форматов

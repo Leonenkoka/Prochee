@@ -127,6 +127,13 @@ def header(d, profile):
         ("Profits", "/Profit_Info"),
         ("Indexes", "/Index_Info"),
     ]:
+        if key == "Indexes":
+            index = d.find("FRSN_Info/Index_Info")
+            if index is None or not index.get("RegNumber", "").strip():
+                print(
+                    "Нет регистрационного номера индексов. Legal/Indexes пропущен, проверьте реквизиты."
+                )
+                continue
         data = (
             d.find("FRSN_Info" + src).attrib
             if src is not None
@@ -292,7 +299,10 @@ def summary(parent, s):
 def cost(item, p, qty, ks, vr, idx, ids):
     s = Counter()
     require(vr.get("NaclMask") == vr.get("PlanMask") == "ФОТ", "База НР и СП должна быть ФОТ")
-    require(p.find("Resources/Tzr") is not None, "Нет трудовых ресурсов нормы")
+    require(
+        p.find("Resources/Tzr") is not None or p.find("Resources/Tzm") is not None,
+        "Нет трудовых ресурсов нормы",
+    )
     nr = put(item, "Overheads")
     sp = put(item, "Profits")
     c = put(item, "Cost")
@@ -300,11 +310,12 @@ def cost(item, p, qty, ks, vr, idx, ids):
     fields(
         c,
         Num=p.get("Number"),
-        Prefix="ГЭСН",
-        Code=p.get("Code")[4:],
+        Prefix="ГЭСНр" if p.get("Code").startswith("ГЭСНр") else "ГЭСН",
+        Code=p.get("Code").removeprefix("ГЭСН").removeprefix("р"),
         Name=p.get("Caption"),
         Quantity=qty,
-        QuantityFormula=fmt(dec(q.get("Fx").lstrip("="))) + " / " + q.attrib["KUnit"],
+        QuantityFormula=fmt(dec(q.get("Fx").lstrip("=")))
+        + (" / " + q.attrib["KUnit"] if q.attrib["KUnit"] != "1" else ""),
         QuantityTotal=qty,
         Unit=p.get("Units"),
     )
@@ -313,6 +324,7 @@ def cost(item, p, qty, ks, vr, idx, ids):
     apply_coeff(c, ks, "cost")
     internal = put(c, "ResourcesInternal")
     extra = None
+    crew = D(0)
     for j, r in enumerate(p.find("Resources"), 1):
         require(r.tag in {"Tzr", "Tzm", "Mch", "Mat"} and j < 1000, "Ресурс вне профиля")
         require(
@@ -344,7 +356,8 @@ def cost(item, p, qty, ks, vr, idx, ids):
         )
         mode = {"Tzr": "worker", "Mch": "machine", "Mat": "mat"}[r.tag]
         holder = ET.Element("tmp")
-        vol = cons * qty * apply_coeff(holder, ks, mode)
+        full = cons * qty * apply_coeff(holder, ks, mode)
+        vol = full.quantize(D("0.0000001"), rounding=ROUND_HALF_UP)
         price = D(0) if external else dec(r.find("PriceCurr").attrib["Value"])
         amount = money(price * vol)
         add_prices(res, r, price, amount, idx)
@@ -355,27 +368,35 @@ def cost(item, p, qty, ks, vr, idx, ids):
             s["LaborCosts"] += vol
         elif mode == "machine":
             s["Machines"] += amount
+            if r.find("Tzm2022") is None:
+                continue
             require(len(r.findall("Tzm2022")) == 1, "Требуется один разряд машиниста")
             z = r.find("Tzm2022").attrib
             wage, grade, count = dec(z["Price"]), dec(z["WorkClass"]), dec(z["Quantity"])
-            salary = money(wage * vol * count)
+            crew += cons * count
+            opvol = (full * count).quantize(D("0.0000001"), rounding=ROUND_HALF_UP)
+            salary = money(wage * opvol)
             op = put(res, "Machinist")
             fields(
                 op,
                 Code=f"4-100-{int(grade * 10):03}",
                 Grade=grade,
-                Consumption=cons,
+                Consumption=cons * count,
                 Count=count,
                 Unit="чел.-ч",
                 PricePerUnitCur=wage,
                 PriceTotalCur=salary,
-                ConsumptionTotal=vol * count,
+                ConsumptionTotal=opvol,
             )
             apply_coeff(op, ks, "machine")
             s["MachinistSalary"] += salary
-            s["MachinistLaborCosts"] += vol * count
+            s["MachinistLaborCosts"] += opvol
         else:
             s["Materials"] += amount
+    require(
+        crew == dec(unit.findtext("MachinistLaborCosts", "0")),
+        "Проверьте состав машинистов: " + p.get("Number"),
+    )
     s["Salary"] = s["WorkersSalary"] + s["MachinistSalary"]
     s["Direct"] = s["Salary"] + s["Machines"] + s["Materials"]
     curr = put(totals, "Current")
@@ -411,7 +432,13 @@ def cost(item, p, qty, ks, vr, idx, ids):
     return s
 
 
-def convert(d, profile):
+def convert(d, profile, allocations=None):
+    if allocations is None:
+        allocations = {}
+    require(isinstance(allocations, dict), "Ожидается словарь пересчётов ЛС")
+    rules = allocations.copy()
+    groups = {}
+    splits = set()
     root, price, sections = header(d, profile)
     ridx = {q.get("Code"): q for q in d.find("Indexes/IndexesRes")}
     pidx = {q.get("Code"): q for q in d.find("Indexes/IndexesPos")}
@@ -464,6 +491,19 @@ def convert(d, profile):
             require(
                 c
                 in (
+                    "ГЭСНр68-02-006-02",
+                    "ГЭСН27-03-008-02",
+                    "49-1",
+                    "02-15-1-01-0010",
+                    "ГЭСН27-03-014-01",
+                    "ГЭСН27-06-035-01",
+                    "ГЭСН27-03-004-01",
+                    "ГЭСН27-06-008-02",
+                    "ГЭСН27-06-029-01",
+                    "ГЭСН27-06-030-01",
+                    "ГЭСН27-04-001-04",
+                    "ГЭСН27-02-010-02",
+                    "ГЭСН01-02-027-05",
                     "ГЭСН27-09-008-01",
                     "ГЭСН27-09-012-01",
                     "ГЭСН27-09-015-01",
@@ -478,7 +518,18 @@ def convert(d, profile):
                 "Вне профиля: " + c,
             )
             require(
-                p.get("Vr2001") in (("10031",) if work or ismat else ("11390", "11411")),
+                p.get("Vr2001")
+                in (
+                    ("10085",)
+                    if c.startswith("ГЭСНр68")
+                    else ("10004",)
+                    if c.startswith("ГЭСН01")
+                    else ("10031",)
+                    if work or ismat
+                    else ("11391",)
+                    if c == "02-15-1-01-0010"
+                    else ("11390", "11411")
+                ),
                 "Вид работ вне профиля: " + c,
             )
             require(
@@ -502,12 +553,36 @@ def convert(d, profile):
             )
             require(work or dec(q.get("KUnit", 1)) == 1, "Кратность отдельной позиции: " + c)
             require(
-                qty > 0
-                and qty * dec(q.get("KUnit", 1))
-                == dec(q.attrib["Fx"].removeprefix("="))
-                == dec(link["Value"]),
+                qty > 0 and qty * dec(q.get("KUnit", 1)) == dec(q.attrib["Fx"].removeprefix("=")),
                 "Проверить формулу объёма: " + c,
             )
+            number = p.attrib["Number"]
+            source = dec(link["Value"])
+            physical = qty * dec(q.get("KUnit", 1))
+            require(source > 0, "Неположительный объём ВОР: " + number)
+            group = (urlsplit(link["ExternalLink"]).path, link["LinkedPosNumber"], c)
+            groups.setdefault(group, []).append((source, physical, p.get("NotCountedResSysID")))
+            if number in rules:
+                rule = rules.pop(number)
+                require(
+                    isinstance(rule, dict)
+                    and rule.get("vor") == link["LinkedPosNumber"]
+                    and rule.get("code") == c,
+                    "Неверная привязка пересчёта: " + number,
+                )
+                if rule.get("factor") == "split":
+                    require(
+                        ismat and p.get("Units") == link.get("Units"),
+                        "Делить можно только материал в единицах ВОР: " + number,
+                    )
+                    splits.add(group)
+                else:
+                    expected = (source * dec(rule["factor"])).quantize(
+                        D("0.0000001"), rounding=ROUND_HALF_UP
+                    )
+                    require(physical == expected, "Расхождение пересчёта: " + number)
+            else:
+                require(physical == source, "Нужен подтверждённый пересчёт из ВОР: " + number)
             item = put(ls, "Item")
             fields(
                 item,
@@ -560,6 +635,23 @@ def convert(d, profile):
             subtotal.update(amounts)
         summary(put(s, "SectionPrice"), subtotal)
         grand.update(subtotal)
+    require(not rules, "Не использованы пересчёты: " + ", ".join(rules))
+    for group, parts in groups.items():
+        if group in splits:
+            require(
+                len(parts) > 1
+                and len({v for v, _, _ in parts}) == 1
+                and len({ident for _, _, ident in parts}) == len(parts)
+                and sum(volume for _, volume, _ in parts) == parts[0][0],
+                "Проверьте сумму долей и ссылки на ресурсы: " + str(group),
+            )
+        elif group[-1].startswith("ФСБЦ-") and len(parts) > 1:
+            raise ValueError(
+                "Повтор материала по одной строке ВОР без распределения: " + str(group)
+            )
+    linked = {p.get("NotCountedResSysID") for p in positions}
+    if ids.keys() - linked:
+        print("Открытые ресурсы без привязки материала:", sorted(ids.keys() - linked))
     summary(price, grand)
     put(root, "ExportDateTime", datetime.now().strftime("%Y-%m-%dT%H:%M:%S.00"))
     return root
@@ -644,11 +736,15 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--reference", type=Path, help="Образец ГГЭ только для проверки результата")
     parser.add_argument("--vor", type=Path, help="ВОР в формате GGE или ZIP для проверки ссылок")
+    parser.add_argument(
+        "--allocations", type=Path, help="Подтверждённые пересчёты ВОР по номерам ЛС (JSON)"
+    )
     args = parser.parse_args()
     require(args.output.suffix.lower() == ".gge", "Укажите новый файл .gge")
     d = ET.parse(args.source).getroot()
     profile = json.loads(args.profile.read_text(encoding="utf-8-sig"))
-    root = convert(d, profile)
+    rules = json.loads(args.allocations.read_text(encoding="utf-8-sig")) if args.allocations else {}
+    root = convert(d, profile, rules)
     ET.indent(root, space="  ")
     data = (
         ('<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(root, encoding="unicode") + "\n")

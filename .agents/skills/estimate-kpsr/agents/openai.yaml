@@ -1,0 +1,4 @@
+interface:
+  display_name: "Проверка ЛС в КПСР"
+  short_description: "Проверить ЛС в КПСР и сравнить протоколы"
+  default_prompt: "Используй $estimate-kpsr для проверки ЛС в открытом модуле КПСР и разбора протокола."
